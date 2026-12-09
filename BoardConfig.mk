@@ -96,15 +96,41 @@ ifeq ($(FOX_BUILD_FULL_KERNEL_SOURCES),1)
     TARGET_KERNEL_CLANG_PATH := $(shell pwd)/prebuilts/clang/host/linux-x86/clang-$(TARGET_KERNEL_CLANG_VERSION)
 else
     BOARD_INCLUDE_RECOVERY_DTBO := true
-    BOARD_INCLUDE_DTB_IN_BOOTIMG := true
     ifeq ($(FOX_VARIANT),FBEv2)
-   	KERNEL_DIRECTORY := $(DEVICE_PATH)/prebuilt/fbev2
+        KERNEL_DIRECTORY := $(DEVICE_PATH)/prebuilt/fbev2
+
+        # FBEv2 prebuilts may be supplied as separate Image.gz, dtbo, and
+        # DTB image files. Select the split layout as a unit to avoid silently
+        # mixing new kernel outputs with old DTBO/DTB files.
+        ifneq ($(wildcard $(KERNEL_DIRECTORY)/Image.gz),)
+            ifeq ($(wildcard $(KERNEL_DIRECTORY)/dtbo),)
+                $(error FBEv2 split prebuilt layout requires $(KERNEL_DIRECTORY)/dtbo)
+            endif
+            ifeq ($(wildcard $(KERNEL_DIRECTORY)/dtb),)
+                $(error FBEv2 split prebuilt layout requires $(KERNEL_DIRECTORY)/dtb)
+            endif
+            TARGET_PREBUILT_KERNEL := $(KERNEL_DIRECTORY)/Image.gz
+            BOARD_PREBUILT_DTBOIMAGE := $(KERNEL_DIRECTORY)/dtbo
+
+            # Pass the supplied DTB image directly to mkbootimg. Do not set
+            # BOARD_INCLUDE_DTB_IN_BOOTIMG here: that path builds dtb.img from
+            # raw *.dtb files in BOARD_PREBUILT_DTBIMAGE_DIR.
+            TARGET_PREBUILT_DTB := $(KERNEL_DIRECTORY)/dtb
+            BOARD_MKBOOTIMG_ARGS += --dtb $(TARGET_PREBUILT_DTB)
+        else
+            # Legacy layout: Android assembles dtb.img from raw *.dtb files.
+            BOARD_INCLUDE_DTB_IN_BOOTIMG := true
+            TARGET_PREBUILT_KERNEL := $(KERNEL_DIRECTORY)/Image.gz-dtb
+            BOARD_PREBUILT_DTBOIMAGE := $(KERNEL_DIRECTORY)/dtbo.img
+            BOARD_PREBUILT_DTBIMAGE_DIR := $(KERNEL_DIRECTORY)/dtbs
+        endif
     else
-    	KERNEL_DIRECTORY := $(DEVICE_PATH)/prebuilt
+        KERNEL_DIRECTORY := $(DEVICE_PATH)/prebuilt
+        BOARD_INCLUDE_DTB_IN_BOOTIMG := true
+        BOARD_PREBUILT_DTBOIMAGE := $(KERNEL_DIRECTORY)/dtbo.img
+        TARGET_PREBUILT_KERNEL := $(KERNEL_DIRECTORY)/Image.gz-dtb
+        BOARD_PREBUILT_DTBIMAGE_DIR := $(KERNEL_DIRECTORY)/dtbs
     endif
-    BOARD_PREBUILT_DTBOIMAGE := $(KERNEL_DIRECTORY)/dtbo.img
-    TARGET_PREBUILT_KERNEL := $(KERNEL_DIRECTORY)/Image.gz-dtb
-    BOARD_PREBUILT_DTBIMAGE_DIR := $(KERNEL_DIRECTORY)/dtbs
 endif # inline kernel build
 
 # Avb
@@ -182,8 +208,9 @@ ifeq ($(FOX_VARIANT),FBEv2)
    PRODUCT_COPY_FILES += $(DEVICE_PATH)/recovery/FBEv2/recovery-fbev2-wrap0.fstab:$(TARGET_COPY_OUT_RECOVERY)/root/system/etc/recovery-fbev2-wrap0.fstab
    PRODUCT_COPY_FILES += $(DEVICE_PATH)/recovery/FBEv2/twrp-fbev2.flags:$(TARGET_COPY_OUT_RECOVERY)/root/system/etc/twrp.flags
    PRODUCT_COPY_FILES += $(DEVICE_PATH)/recovery/FBEv2/wrappedkey-fix-fbev2.sh:$(TARGET_COPY_OUT_RECOVERY)/root/system/bin/wrappedkey-fix.sh
-   TW_MAX_BRIGHTNESS := 4095
-   TW_DEFAULT_BRIGHTNESS := 1638
+   # Cap FBEv2 recovery brightness to half the panel range and start dimmer.
+   TW_MAX_BRIGHTNESS := 2047
+   TW_DEFAULT_BRIGHTNESS := 819
 else
    TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/FBEv1/recovery-fbev1.fstab
    PRODUCT_COPY_FILES += $(DEVICE_PATH)/recovery/FBEv1/recovery-fbev1.fstab:$(TARGET_COPY_OUT_RECOVERY)/root/system/etc/recovery-fbev1.fstab

@@ -25,6 +25,31 @@
 
 - [FBE v2](https://github.com/RiteshSahany/kernel_xiaomi_sm6250.git)
 
+## Build on OrangeFox fox_16.0
+
+From the root of a synced `fox_16.0` source tree, with this device tree at `device/xiaomi/miatoll`:
+
+```bash
+export FOX_BUILD_DEVICE=miatoll
+source build/envsetup.sh
+lunch twrp_miatoll-bp2a-eng
+mka recoveryimage
+```
+
+`bp2a` is the Android 16 release config used by fox_16.0 builds. The explicit `FOX_BUILD_DEVICE` export lets this tree's `vendorsetup.sh` set its FBEv2 build variables. This target is specific to fox_16.0; don't reuse a fox_14.0 lunch string.
+
+### FBEv2 prebuilt kernel files
+
+For separate FBEv2 kernel outputs, place all three files in `prebuilt/fbev2/`:
+
+| File | Expected contents |
+| --- | --- |
+| `Image.gz` | Gzip-compressed ARM64 kernel image |
+| `dtbo` | Your prebuilt Android DTBO image (renamed from `dtbo.img`) |
+| `dtb` | Your prebuilt DTB image (renamed from `dtb.img`) |
+
+The device config selects this split layout when `Image.gz` exists, passes `dtbo` as the prebuilt recovery DTBO, and passes `dtb` directly to `mkbootimg` without renaming or rebuilding its contents. Both `dtbo` and `dtb` must be present with `Image.gz`; a missing file produces a clear make error instead of silently mixing old and new kernel artifacts. If `Image.gz` is absent, the original layout remains supported: `Image.gz-dtb`, `dtbo.img`, and raw `*.dtb` files under `prebuilt/fbev2/dtbs/`. Do not place a prebuilt DTB image in the legacy `dtbs/` directory, which concatenates raw `*.dtb` files.
+
 ---
 ## Copyright notice
  ```
